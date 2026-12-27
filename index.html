@@ -29,6 +29,11 @@ function H(x,z){const d=dist(x,z);let h=fbm(x*.006,z*.006)*6+(fbm(x*.016+9,z*.01
 h=mix(h,-11,(1-sm(35,56,Math.hypot(x-LX,z-LZ)))*sm(7,14,d));
 return mix(h,24+ns(x*.1,z*.1),1-sm(24,30,Math.hypot(x-CX,z-CZ)))}
 const weights=a=>{const w=[0,2.09,-2.09].map(c=>Math.pow(Math.max(0,Math.cos(a-c)+.35),6)),s=w[0]+w[1]+w[2];return w.map(v=>v/s)};
+// displacement: ruts, snow banks, mud churn, sand ripples
+function disp(x,z){const a=Math.atan2(z,x),o=Math.abs(Math.hypot(x,z)-rad(a));if(o>=12)return 0;
+const w=weights(a),e=1-sm(10,12,o),gr=Math.max(0,1-Math.abs(o-2.2)/.9),bk=Math.exp(-Math.pow((o-8.5)/1.2,2));
+return e*(.2+w[0]*(bk*(.8+ns(x*.7,z*.7)*.3)-gr*.14+ns(x*1.3,z*1.3)*.05)+w[1]*(fbm(x*.8,z*.8)*.18-gr*.17+bk*.25)+w[2]*(Math.sin((x+z)*2.6+ns(x*.1,z*.1)*5)*.07+bk*.3-gr*.09))-(1-e)*.05}
+const Y=(x,z)=>H(x,z)+disp(x,z);
 // sky + environment
 const skyM=new T.ShaderMaterial({side:T.BackSide,fog:false,depthWrite:false,uniforms:{s:{value:sunDir},t:U.t},
 vertexShader:'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -48,21 +53,26 @@ const cv=document.createElement('canvas');cv.width=cv.height=256;const g=cv.getC
 for(let i=0;i<65536;i++){const x=i%256,y=i>>8,v=190+ns(x/8,y/8)*35+hs(x,y)*30;im.data.set([v,v,v,255],i*4)}g.putImageData(im,0,0);
 const tex=new T.CanvasTexture(cv);tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(180,180);tex.anisotropy=8;
 // terrain with baked AO, per-vertex roughness and subsurface
-const G=new T.PlaneGeometry(760,760,380,380);G.rotateX(-Math.PI/2);const P=G.attributes.position,n=P.count,cl=new Float32Array(n*3),ro=new Float32Array(n),ss=new Float32Array(n);
+const G=new T.PlaneGeometry(760,760,380,380);G.rotateX(-Math.PI/2);function bake(G,yf){const P=G.attributes.position,n=P.count,cl=new Float32Array(n*3),ro=new Float32Array(n),ss=new Float32Array(n);
 const pal=[['#e8f0fa','#b7c6da',.55,.8],['#4a5a2a','#2e1f14',.22,.25],['#d9a566','#b57c45',.95,.3]].map(p=>[col(p[0]),col(p[1]),p[2],p[3]]);
-for(let i=0;i<n;i++){const x=P.getX(i),z=P.getZ(i),y=H(x,z),d=dist(x,z),w=weights(Math.atan2(z,x)),road=1-sm(7,11,d);P.setY(i,y);
+for(let i=0;i<n;i++){const x=P.getX(i),z=P.getZ(i),y=H(x,z),d=dist(x,z),w=weights(Math.atan2(z,x)),road=1-sm(7,11,d);P.setY(i,yf(x,z));
 const ao=Math.min(1.05,Math.max(.5,1+(y-(H(x+5,z)+H(x-5,z)+H(x,z+5)+H(x,z-5))/4)*.22));
 const rut=road*Math.max(0,1-Math.abs(d-2.2)/1.1),rock=Math.hypot(x-CX,z-CZ)<34&&y<23?1:0,c=new T.Color(0,0,0);
 w.forEach((k,j)=>{const q=pal[j][0].clone().lerp(pal[j][1],Math.max(road*.8,sm(-.3,.6,fbm(x*.08,z*.08))*.5));c.r+=q.r*k;c.g+=q.g*k;c.b+=q.b*k;ro[i]+=(pal[j][2]-(j==1?rut*.15:0))*k;ss[i]+=pal[j][3]*k});
 if(rock){c.copy(col('#5b5550')).multiplyScalar(.7+hs(x,z)*.5);ro[i]=.8;ss[i]=0}
 c.multiplyScalar(ao*(1-rut*.3));cl.set([c.r,c.g,c.b],i*3)}
-G.setAttribute('color',new T.BufferAttribute(cl,3));G.setAttribute('ro',new T.BufferAttribute(ro,1));G.setAttribute('ss',new T.BufferAttribute(ss,1));G.computeVertexNormals();
+G.setAttribute('color',new T.BufferAttribute(cl,3));G.setAttribute('ro',new T.BufferAttribute(ro,1));G.setAttribute('ss',new T.BufferAttribute(ss,1));G.computeVertexNormals()}
+bake(G,H);
 const gm=new T.MeshStandardMaterial({vertexColors:true,roughness:1,roughnessMap:tex,bumpMap:tex,bumpScale:.12,envMapIntensity:.45});
 gm.onBeforeCompile=s=>{s.uniforms.sv={value:V()};gm.userData.s=s;
 s.vertexShader='attribute float ro,ss;varying float vr,vs;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvr=ro;vs=ss;');
 s.fragmentShader='uniform vec3 sv;varying float vr,vs;\n'+s.fragmentShader.replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(vr*roughnessFactor*1.25,.08,1.);')
 .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\nfloat bl=pow(max(dot(normalize(vViewPosition),sv),0.),3.);totalEmissiveRadiance+=diffuseColor.rgb*vec3(.7,.85,1.)*vs*(.06+.35*bl);')};
 const ground=new T.Mesh(G,gm);ground.receiveShadow=ground.castShadow=true;S.add(ground);
+{const M=3200,J=56,pos=[],uv=[],ix=[];for(let i=0;i<=M;i++){const a=-Math.PI+i/M*Math.PI*2;for(let j=0;j<=J;j++){const r=rad(a)+(j/J-.5)*24,x=Math.cos(a)*r,z=Math.sin(a)*r;pos.push(x,0,z);uv.push(x/760+.5,.5-z/760);
+if(i<M&&j<J){const k=i*(J+1)+j,q=k+J+1;ix.push(k,q,k+1,q,q+1,k+1)}}}
+const g2=new T.BufferGeometry();g2.setAttribute('position',new T.Float32BufferAttribute(pos,3));g2.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g2.setIndex(ix);bake(g2,Y);
+const m=new T.Mesh(g2,gm);m.receiveShadow=true;S.add(m)}
 // trees and rocks
 function scatter(geo,color,count,f){const m=new T.InstancedMesh(geo,new T.MeshStandardMaterial({color:col(color),roughness:.85,flatShading:true}),count),o=new T.Object3D();let k=0;
 for(let i=0;k<count&&i<9000;i++){const a=hs(i,count)*6.283-3.1416,r=rad(a)+(hs(count,i)<.5?-1:1)*(13+hs(i,7)*55),x=Math.cos(a)*r,z=Math.sin(a)*r;
@@ -134,7 +144,7 @@ const b=m.getObjectByName('beams');b.parent.remove(b);m.traverse(o=>{if(o.materi
 let pr=0;
 function drive(dt){for(const r of rivals){const q=a=>{const d=rad(a)+r.lane+Math.sin(a*5+r.i)*1.2;return[Math.cos(a)*d,Math.sin(a)*d]},p=q(r.a),n=q(r.a+.01),len=Math.hypot(n[0]-p[0],n[1]-p[1]);
 r.v+=(23+r.i*1.4+Math.sin(U.t.value*.4+r.i*2)*4-r.v)*Math.min(1,dt*.6);r.a+=r.v*dt*.01/len;
-const fx=(n[0]-p[0])/len,fz=(n[1]-p[1])/len,[px,pz]=q(r.a),y=H(px,pz);r.m.position.set(px,y,pz);
+const fx=(n[0]-p[0])/len,fz=(n[1]-p[1])/len,[px,pz]=q(r.a),y=Y(px,pz);r.m.position.set(px,y,pz);
 r.m.rotation.set(-Math.atan((H(px+fx*1.5,pz+fz*1.5)-H(px-fx*1.5,pz-fz*1.5))/3),Math.atan2(fx,fz),0,'YXZ');
 for(let k=1;k<5;k++)r.m.children[k].children[0].rotation.x+=r.v*dt*2;
 const w=weights(r.a),c=dust[w.indexOf(Math.max(...w))];if(Math.hypot(px-x,pz-z)<90)emit(px-fx*2+rnd(),y+.3,pz-fz*2+rnd(),rnd()*3,Math.random()*3,rnd()*3,c,.8,1.2,.3,2,1);
@@ -158,8 +168,8 @@ const grip=K[' ']?.8:[2.2,3.2,3.6][bi],keep=Math.exp(-grip*dt);sx*=keep;sz*=keep
 steer+=(((K.a?1:0)-(K.d?1:0))-steer)*Math.min(1,dt*7);yaw+=steer*dt*Math.max(-1,Math.min(1,f/9))*(K[' ']?2.4:1.7);
 vx=fx*f+sx;vz=fz*f+sz;x+=vx*dt;z+=vz*dt;
 const rr=Math.hypot(x,z);if(rr>365){x*=365/rr;z*=365/rr;vx*=.5;vz*=.5}
-fx=Math.sin(yaw);fz=Math.cos(yaw);const gy=Math.max(H(x,z),WY-.6);
-car.position.set(x,gy,z);car.rotation.set(-Math.atan((H(x+fx*1.5,z+fz*1.5)-H(x-fx*1.5,z-fz*1.5))/3),yaw,Math.atan((H(x+fz,z-fx)-H(x-fz,z+fx))/2),'YXZ');
+fx=Math.sin(yaw);fz=Math.cos(yaw);const gy=Math.max(Y(x,z),WY-.6);
+car.position.set(x,gy,z);car.rotation.set(-Math.atan((Y(x+fx*1.5,z+fz*1.5)-Y(x-fx*1.5,z-fz*1.5))/3),yaw,Math.atan((Y(x+fz,z-fx)-Y(x-fz,z+fx))/2),'YXZ');
 body.rotation.z=steer*f*.0025;wheels.forEach(o=>{o.w.rotation.x+=f*dt*2;if(o.front)o.p.rotation.y=steer*.45});
 const sp=Math.hypot(vx,vz),slide=Math.hypot(sx,sz);
 if(sp>3)for(let i=0;i<Math.min(14,sp/4+slide);i++){const s=i%2?1:-1,px=x-fx*1.8+fz*s,pz_=z-fz*1.8-fx*s,c=wet?foam:dust[bi];
