@@ -120,16 +120,25 @@ const pool=new T.Mesh(new T.CircleGeometry(9,32).rotateX(-Math.PI/2),new T.MeshS
 const car=new T.Group();S.add(car);const body=new T.Group();car.add(body);
 const std=(c,r,m)=>new T.MeshStandardMaterial({color:col(c),roughness:r,metalness:m});
 const paint=new T.MeshPhysicalMaterial({color:col('#0b49c9'),roughness:.3,metalness:.5,clearcoat:1,clearcoatRoughness:.08}),blk=std('#0c0d10',.6,.2),glass=std('#101c28',.05,.9);
-function side(pts,w,mat,b){const s=new T.Shape(pts.map(p=>new T.Vector2(p[0],p[1])));const e=new T.ExtrudeGeometry(s,{depth:w,bevelSize:b,bevelThickness:b,bevelSegments:4}).translate(0,0,-w/2).rotateY(-Math.PI/2);const m=new T.Mesh(e,mat);m.castShadow=true;body.add(m)}
-side([[-2,.45],[2,.45],[2.15,.8],[1.1,1.05],[-1.95,1.12]],1.7,paint,.14);side([[-1.45,1.15],[.9,1.1],[.2,1.72],[-1,1.74]],1.45,glass,.08);side([[-1.05,1.75],[.2,1.73],[.1,1.84],[-.95,1.86]],1.4,paint,.05);
-const box=(w,h,d,m,x,y,z)=>{const o=new T.Mesh(new T.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;body.add(o);return o};
-box(1.9,.08,.45,blk,0,1.55,-1.95);box(.1,.4,.2,blk,.6,1.33,-1.9);box(.1,.4,.2,blk,-.6,1.33,-1.9);box(.35,1.12-.7,.06,paint,0,1,-2.12);
-const tail=new T.MeshBasicMaterial({color:new T.Color(2,.05,.02)}),lamp=new T.MeshBasicMaterial({color:new T.Color(6,5,3.5)});
-const beams=new T.Group();body.add(beams);beams.name='beams';
+function side(t,pts,w,mat,b,arch){const s=new T.Shape();
+if(arch){s.moveTo(-2.1,.5);s.absarc(-1.35,.5,.6,Math.PI,0,true);s.absarc(1.35,.5,.6,Math.PI,0,true);s.lineTo(2.1,.5);pts.forEach(p=>s.lineTo(p[0],p[1]))}else pts.forEach((p,i)=>s[i?'lineTo':'moveTo'](p[0],p[1]));
+const e=new T.ExtrudeGeometry(s,{depth:w,bevelSize:b,bevelThickness:b,bevelSegments:4,curveSegments:16}).translate(0,0,-w/2).rotateY(-Math.PI/2);const m=new T.Mesh(e,mat);m.castShadow=true;t.add(m)}
+const box=(t,w,h,d,m,x,y,z)=>{const o=new T.Mesh(new T.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;t.add(o)};
+const tail=new T.MeshBasicMaterial({color:new T.Color(2,.05,.02)}),lamp=new T.MeshBasicMaterial({color:new T.Color(6,5,3.5)}),chrome=std('#b8bcc2',.25,1);
+// hatchback, saloon, SUV, coupe: glasshouse outline
+const types=[[[-1.95,1.14],[.9,1.08],[.2,1.68],[-1.6,1.72]],[[-1.25,1.12],[.85,1.08],[.1,1.62],[-.7,1.64]],[[-2,1.18],[.95,1.14],[.45,1.96],[-1.85,1.98]],[[-1.55,1.08],[.6,1.04],[-.15,1.52],[-.8,1.52]]];
+function shell(t,k,mat){const g=types[k],[,,f,r]=g;
+side(t,[[2.15,.78],[1.95,.96],[.9,k==2?1.14:1.06],[-1.95,k==2?1.18:1.12],[-2.12,.85]],1.7,mat,.09,true);side(t,g,1.5,glass,.07);
+side(t,[r,f,[f[0]-.1,f[1]+.1],[r[0]+.1,r[1]+.1]],1.46,mat,.05);
+box(t,1.3,.22,.08,blk,0,.68,2.23);box(t,1.86,.16,.2,blk,0,.5,2.12);box(t,1.86,.2,.2,blk,0,.55,-2.14);box(t,.5,.12,.06,chrome,0,.85,-2.22);
+for(const x of[-1,1]){box(t,.22,.14,.18,mat,x*1.02,1.2,.75);box(t,.42,.14,.08,lamp,x*.6,.86,2.23);box(t,.42,.13,.08,tail,x*.62,.98,-2.22);box(t,.04,.07,.22,chrome,x*.95,1,-.3)}
+if(k==0||k==3){const y=k?1.36:1.76,z=k?-1.95:-1.72;box(t,1.7,.07,.4,blk,0,y,z);for(const x of[-.55,.55])box(t,.08,k?.3:.12,.15,blk,x,y-(k?.17:.08),z)}}
+shell(body,0,paint);
+const beams=new T.Group();body.add(beams);
 const bm=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,
 vertexShader:'varying float k;varying vec3 nn,v;void main(){k=uv.y;nn=normalMatrix*normal;vec4 p=modelViewMatrix*vec4(position,1.);v=-p.xyz;gl_Position=projectionMatrix*p;}',
 fragmentShader:'varying float k;varying vec3 nn,v;void main(){float e=pow(abs(dot(normalize(nn),normalize(v))),2.);gl_FragColor=vec4(1.,.85,.6,.22*e*k*k);}'});
-for(const x of[-.6,.6]){box(.42,.18,.08,lamp,x,.82,2.2);box(.42,.14,.08,tail,x,.95,-2.14);
+for(const x of[-.6,.6]){
 const b=new T.Mesh(new T.ConeGeometry(2.6,18,24,1,true).translate(0,-9,0).rotateX(-Math.PI/2),bm);b.position.set(x,.82,2.25);b.rotation.x=.04;beams.add(b);
 const l=new T.SpotLight(col('#ffe6c0'),2,60,.4,.6);l.position.set(x,.9,2.2);l.target.position.set(x,0,20);beams.add(l,l.target)}
 const wheels=[];for(const[x,z]of[[-1,1.35],[1,1.35],[-1,-1.35],[1,-1.35]]){const p=new T.Group(),w=new T.Group();p.position.set(x,.5,z);p.add(w);
@@ -157,10 +166,10 @@ function size(){const w=innerWidth,h=innerHeight,p=R.getPixelRatio();R.setSize(w
 onresize=size;size();
 // rival cars
 const rivals=['#c81e1e','#f2b705','#11854a','#e8e8ec','#e8610a','#6a1fb0','#0aa5b8'].map((c,i)=>{const m=car.clone(true),p=paint.clone();p.color=col(c);
-const b=m.getObjectByName('beams');b.parent.remove(b);m.traverse(o=>{if(o.material===paint)o.material=p});S.add(m);return{m,i,a:0,v:0,lane:(i%2?1:-1)*(2+i%3)}});
+const k=(i+1)%4;m.children[0].clear();shell(m.children[0],k,p);S.add(m);return{m,i,a:0,v:0,top:[50,47,43,53][k]-i*.4,acc:[8.5,7.5,6,9][k],lane:(i%2?1:-1)*(2+i%3)}});
 let pr=0;
 function drive(dt){for(const r of rivals){const q=a=>{const d=rad(a)+r.lane+Math.sin(a*5+r.i)*1.2;return[Math.cos(a)*d,Math.sin(a)*d]},p=q(r.a),n=q(r.a+.01),len=Math.hypot(n[0]-p[0],n[1]-p[1]);
-r.v+=(23+r.i*1.4+Math.sin(U.t.value*.4+r.i*2)*4-r.v)*Math.min(1,dt*.6);r.a+=r.v*dt*.01/len;
+const grp=weights(r.a),want=r.top*(grp[0]*.74+grp[1]*.78+grp[2]*.86)+Math.sin(U.t.value*.4+r.i*2)*2;r.v+=Math.max(-11*dt,Math.min(r.acc*(1-r.v/70)*dt,want-r.v));r.a+=r.v*dt*.01/len;
 const fx=(n[0]-p[0])/len,fz=(n[1]-p[1])/len,[px,pz]=q(r.a),y=Y(px,pz);r.m.position.set(px,y,pz);
 r.m.rotation.set(-Math.atan((H(px+fx*1.5,pz+fz*1.5)-H(px-fx*1.5,pz-fz*1.5))/3),Math.atan2(fx,fz),0,'YXZ');
 for(let k=1;k<5;k++)r.m.children[k].children[0].rotation.x+=r.v*dt*2;
@@ -180,7 +189,7 @@ let last=performance.now();
 function loop(now){requestAnimationFrame(loop);const dt=Math.min(.033,(now-last)/1000);last=now;U.t.value+=dt;
 const a=Math.atan2(z,x),w=weights(a),bi=w.indexOf(Math.max(...w)),off=dist(x,z)>11,y=H(x,z),wet=y<WY;
 let fx=Math.sin(yaw),fz=Math.cos(yaw),f=vx*fx+vz*fz,sx=vx-fx*f,sz=vz-fz*f;
-f+=((K.w?22:0)-(K.s?(f>1?32:11):0))*dt;f*=1-dt*(wet?2.5:off?.8:.38);
+const pull=[.72,.8,.9][bi]*(f>0?Math.max(0,1-(f/58)**2):1);f+=((K.w?10*pull:0)-(K.s?(f>1?[5,7,8.5][bi]:4):0))*dt;f=Math.max(-9,f)*(1-dt*(wet?2.5:off?.45:.035));
 const grip=K[' ']?.8:[2.2,3.2,3.6][bi],keep=Math.exp(-grip*dt);sx*=keep;sz*=keep;
 steer+=(((K.a?1:0)-(K.d?1:0))-steer)*Math.min(1,dt*7);yaw+=steer*dt*Math.max(-1,Math.min(1,f/9))*(K[' ']?2.4:1.7);
 vx=fx*f+sx;vz=fz*f+sz;x+=vx*dt;z+=vz*dt;
