@@ -77,9 +77,26 @@ const m=new T.Mesh(g2,gm);m.receiveShadow=true;S.add(m)}
 function scatter(geo,color,count,f){const m=new T.InstancedMesh(geo,new T.MeshStandardMaterial({color:col(color),roughness:.85,flatShading:true}),count),o=new T.Object3D();let k=0;
 for(let i=0;k<count&&i<9000;i++){const a=hs(i,count)*6.283-3.1416,r=rad(a)+(hs(count,i)<.5?-1:1)*(13+hs(i,7)*55),x=Math.cos(a)*r,z=Math.sin(a)*r;
 if(H(x,z)<WY+1||Math.hypot(x-CX,z-CZ)<35||!f(weights(a)))continue;const s=.7+hs(i,3);o.position.set(x,H(x,z),z);o.scale.setScalar(s);o.rotation.y=i;o.updateMatrix();m.setMatrixAt(k++,o.matrix)}
-m.count=k;m.castShadow=m.receiveShadow=true;S.add(m)}
+m.count=k;m.castShadow=m.receiveShadow=true;S.add(m);return m}
 const cone=(r,h,y)=>new T.ConeGeometry(r,h,9).translate(0,y,0);
-scatter(cone(2.6,6,4),'#1f3d2c',350,w=>w[2]<.3);scatter(cone(1.8,4.5,6.8),'#27483a',350,w=>w[2]<.3);
+// fractal trees with alpha-masked leaves
+const wood=[],leaf=[],luv=[];
+{const UP=V(0,1,0);let seed=1;const rn=()=>hs(seed++,5);
+function branch(p,d,len,r,depth){const e=p.clone().addScaledVector(d,len),g=new T.CylinderGeometry(r*.65,r,len,5,1,true).toNonIndexed();
+g.translate(0,len/2,0).applyQuaternion(new T.Quaternion().setFromUnitVectors(UP,d));g.translate(p.x,p.y,p.z);for(const v of g.attributes.position.array)wood.push(v);
+if(depth<2){for(let k=0;k<2;k++){const u=V(rn()-.5,rn()-.5,rn()-.5).normalize(),w=u.clone().cross(d).normalize(),s=1.1;
+[[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]].forEach(([a,b])=>{const q=e.clone().addScaledVector(u,(a-.5)*s*2).addScaledVector(w,(b-.5)*s*2);leaf.push(q.x,q.y,q.z);luv.push(a,b)})}}
+if(depth>0){const side=V(1,0,0).applyAxisAngle(UP,rn()*6.28);for(let k=0;k<3;k++){const nd=d.clone().multiplyScalar(.75).addScaledVector(side.clone().applyAxisAngle(UP,k*2.094),.75).normalize();branch(e,nd,len*.72,r*.58,depth-1)}}}
+branch(V(0,-.3,0),UP,3.2,.34,3)}
+const geo=(pos,uv)=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));if(uv)g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeVertexNormals();return g};
+const lc=document.createElement('canvas');lc.width=lc.height=256;const lg=lc.getContext('2d');
+for(let i=0;i<150;i++){const a=hs(i,1)*6.28,r=Math.sqrt(hs(i,2))*108,v=150+hs(i,3)*105|0;lg.fillStyle=`rgb(${v},${v},${v})`;lg.beginPath();lg.ellipse(128+Math.cos(a)*r,128+Math.sin(a)*r,17,7,hs(i,4)*6.28,0,7);lg.fill()}
+const lt=new T.CanvasTexture(lc);lt.anisotropy=4;
+scatter(geo(wood),'#4a3426',330,w=>w[2]<.3);
+const crown=scatter(geo(leaf,luv),'#ffffff',330,w=>w[2]<.3);
+crown.material=new T.MeshStandardMaterial({map:lt,alphaTest:.5,side:T.DoubleSide,roughness:.8});
+crown.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,map:lt,alphaTest:.5});
+{const m4=new T.Matrix4(),p=V();for(let i=0;i<crown.count;i++){crown.getMatrixAt(i,m4);p.setFromMatrixPosition(m4);crown.setColorAt(i,col(weights(Math.atan2(p.z,p.x))[0]>.5?'#dce8f2':['#3f6b2a','#5c7a24','#2f5a34'][i%3]))}}
 scatter(new T.DodecahedronGeometry(1.3),'#8a6b52',220,w=>w[2]>.4);
 // water with planar reflection
 const rt=new T.WebGLRenderTarget(512,512,{type:T.HalfFloatType}),mc=new T.PerspectiveCamera(),TM=new T.Matrix4();
